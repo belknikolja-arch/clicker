@@ -22,4 +22,7 @@ COPY --from=build /app/client/dist client/dist
 
 # Порт по умолчанию; платформы (Render/Railway/Fly) подставляют свой через PORT
 EXPOSE 3001
+USER node
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD wget -qO- "http://localhost:${PORT:-3001}/api/health" || exit 1
 CMD ["node", "server/src/index.js"]

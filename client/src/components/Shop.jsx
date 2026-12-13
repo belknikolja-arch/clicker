@@ -51,18 +51,17 @@ function UpgradeCard({ upgrade, cookies, onBuy }) {
 
 /** Магазин: улучшения клика + постройки с пассивным доходом */
 export default function Shop({ cookies, counts, upgrades, onBuyBuilding, onBuyUpgrade }) {
-  const nextUpgrades = CLICK_UPGRADES
-    .filter((u) => !upgrades.includes(u.id))
-    .slice(0, 2);
+  // показываем все ещё не купленные улучшения — можно копить на дорогое
+  const visibleUpgrades = CLICK_UPGRADES.filter((u) => !upgrades.includes(u.id));
 
   return (
     <aside className="shop">
       <h2 className="shop__title">🛒 Магазин</h2>
 
-      {nextUpgrades.length > 0 && (
+      {visibleUpgrades.length > 0 && (
         <>
           <div className="shop__section">Улучшения клика</div>
-          {nextUpgrades.map((u) => (
+          {visibleUpgrades.map((u) => (
             <UpgradeCard key={u.id} upgrade={u} cookies={cookies} onBuy={onBuyUpgrade} />
           ))}
         </>

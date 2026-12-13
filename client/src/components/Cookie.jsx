@@ -1,5 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fmt } from '../game';
+
+/** crypto.randomUUID есть только в secure-контекстах — нужен запасной вариант */
+const newId = () =>
+  globalThis.crypto?.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /**
  * Центральная панель: счётчик печенья, большая кликабельная печенька
@@ -7,17 +13,22 @@ import { fmt } from '../game';
  */
 export default function Cookie({ cookies, total, clicks, cps, clickPower, buildingCount, onClick }) {
   const [floats, setFloats] = useState([]);
+  const timers = useRef(new Set());
+
+  // не оставляем висячих таймеров после размонтирования
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const handleClick = (e) => {
     onClick();
 
-    // всплывающий «+N» в точке клика
+    // всплывающий «+N» в точке клика (для клавиатуры — по центру печеньки)
     const rect = e.currentTarget.getBoundingClientRect();
-    const id = crypto.randomUUID();
-    const x = e.clientX - rect.left + (Math.random() * 36 - 18);
-    const y = e.clientY - rect.top - 12;
+    const id = newId();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    const x = keyboard ? rect.width / 2 : e.clientX - rect.left + (Math.random() * 36 - 18);
+    const y = keyboard ? rect.height / 2 : e.clientY - rect.top - 12;
     setFloats((f) => [...f.slice(-19), { id, x, y, text: `+${fmt(clickPower)}` }]);
-    setTimeout(() => setFloats((f) => f.filter((t) => t.id !== id)), 900);
+    timers.current.add(setTimeout(() => setFloats((f) => f.filter((t) => t.id !== id)), 900));
   };
 
   return (
@@ -33,7 +44,7 @@ export default function Cookie({ cookies, total, clicks, cps, clickPower, buildi
         <span className="cookie__emoji" aria-hidden="true">🍪</span>
         <span className="cookie__ring" aria-hidden="true" />
         {floats.map((f) => (
-          <span key={f.id} className="float" style={{ left: f.x, top: f.y }}>
+          <span key={f.id} className="float" style={{ left: f.x, top: f.y }} aria-hidden="true">
             {f.text}
           </span>
         ))}

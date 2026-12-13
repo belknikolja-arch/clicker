@@ -47,6 +47,39 @@ export const freshGame = () => ({
   upgrades: [],
 });
 
+const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const nonNegative = (v) => (isFiniteNumber(v) && v >= 0 ? v : 0);
+
+/**
+ * Приводит сохранённые данные к корректному виду.
+ * localStorage может содержать что угодно (ручная правка, битый JSON,
+ * старая схема) — невалидные значения отбрасываются, а не ломают игру.
+ */
+function sanitizeState(saved) {
+  const state = freshGame();
+  if (!saved || typeof saved !== 'object') return state;
+
+  state.cookies = nonNegative(saved.cookies);
+  state.total = Math.max(nonNegative(saved.total), state.cookies);
+  state.clicks = Math.floor(nonNegative(saved.clicks));
+
+  const counts = {};
+  if (saved.counts && typeof saved.counts === 'object') {
+    for (const b of BUILDINGS) {
+      const n = saved.counts[b.id];
+      if (isFiniteNumber(n) && n > 0) counts[b.id] = Math.floor(n);
+    }
+  }
+  state.counts = counts;
+
+  const known = new Set(CLICK_UPGRADES.map((u) => u.id));
+  state.upgrades = Array.isArray(saved.upgrades)
+    ? [...new Set(saved.upgrades.filter((id) => known.has(id)))]
+    : [];
+
+  return state;
+}
+
 /**
  * Загружает сохранение и начисляет офлайн-доход.
  * Возвращает { state, offlineGain }.
@@ -57,15 +90,11 @@ export function loadGame() {
     if (!raw) return { state: freshGame(), offlineGain: 0 };
 
     const saved = JSON.parse(raw);
-    const state = {
-      ...freshGame(),
-      ...saved,
-      counts: { ...(saved.counts ?? {}) },
-      upgrades: [...(saved.upgrades ?? [])],
-    };
+    const state = sanitizeState(saved);
 
+    const savedAt = isFiniteNumber(saved?.savedAt) ? saved.savedAt : Date.now();
     const elapsedSec = Math.min(
-      (Date.now() - (saved.savedAt ?? Date.now())) / 1000,
+      Math.max((Date.now() - savedAt) / 1000, 0),
       OFFLINE_CAP_H * 3600,
     );
     const offlineGain = Math.floor(cpsOf(state.counts) * elapsedSec);
@@ -95,13 +124,24 @@ export function fmt(n) {
       ? n.toFixed(1).replace('.', ',')
       : Math.floor(n).toLocaleString('ru-RU');
   }
-  const UNITS = ['K', 'M', 'B', 'T', 'Qa'];
+  const UNITS = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
   let v = n;
   let i = -1;
   while (v >= 1000 && i < UNITS.length - 1) {
     v /= 1000;
     i++;
   }
-  const digits = v < 10 ? 2 : v < 100 ? 1 : 0;
-  return `${v.toFixed(digits).replace('.', ',')} ${UNITS[i]}`;
+  let digits = v < 10 ? 2 : v < 100 ? 1 : 0;
+  let rounded = Number(v.toFixed(digits));
+  // округление перешло через 1000 (999 999 → 1000 K) — повышаем единицу
+  if (rounded >= 1000 && i < UNITS.length - 1) {
+    v = rounded / 1000;
+    i++;
+    digits = v < 10 ? 2 : v < 100 ? 1 : 0;
+    rounded = Number(v.toFixed(digits));
+  }
+  // после округления знаков может понадобиться меньше (9,99 → 10,0)
+  if (rounded >= 100) digits = 0;
+  else if (rounded >= 10) digits = Math.min(digits, 1);
+  return `${rounded.toFixed(digits).replace('.', ',')} ${UNITS[i]}`;
 }

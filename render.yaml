@@ -2,7 +2,7 @@
 # Используется кнопкой «Deploy to Render» в README.
 services:
   - type: web
-    name: messenger
+    name: cookie-clicker
     runtime: node
     plan: free
     region: frankfurt          # ближе всего к Европе
