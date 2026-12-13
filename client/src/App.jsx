@@ -3,6 +3,7 @@ import { GITHUB_URL } from './config';
 import {
   BUILDINGS,
   CLICK_UPGRADES,
+  SAVE_KEY,
   freshGame,
   loadGame,
   saveGame,
@@ -72,6 +73,7 @@ export default function App() {
   const handleBuyBuilding = useCallback((id) => {
     setGame((g) => {
       const building = BUILDINGS.find((b) => b.id === id);
+      if (!building) return g;
       const owned = g.counts[id] ?? 0;
       const price = costOf(building, owned);
       if (g.cookies < price) return g;
