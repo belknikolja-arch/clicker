@@ -20,8 +20,15 @@ import {
   costOf,
   cpsOf,
   clickPowerOf,
+  activeBuffs,
+  affordableCount,
+  bulkCostOf,
+  clickMultOf,
+  cpsMultOf,
   fmt,
   freshGame,
+  lumpGain,
+  rollGoldenEffect,
   loadGame,
   saveGame,
 } from '../client/src/game.js';
@@ -131,4 +138,98 @@ test('saveGame/loadGame: круговой путь', () => {
   assert.equal(state.clicks, 7);
   assert.deepEqual(state.counts, { cursor: 2 });
   assert.equal(offlineGain, 0); // только что сохранено
+});
+
+/* ---------- 1.2.0: покупка пачками и золотые печенья ---------- */
+
+test('bulkCostOf: сумма цен с ростом 15%', () => {
+  assert.equal(bulkCostOf(cursor, 0, 1), costOf(cursor, 0));
+  assert.equal(
+    bulkCostOf(cursor, 0, 3),
+    costOf(cursor, 0) + costOf(cursor, 1) + costOf(cursor, 2),
+  );
+  assert.equal(bulkCostOf(cursor, 0, 0), 0);
+  assert.ok(bulkCostOf(cursor, 5, 10) > 10 * costOf(cursor, 5) / 10);
+});
+
+test('affordableCount: сколько влезает на текущее печенье', () => {
+  assert.equal(affordableCount(cursor, 0, 0), 0);
+  assert.equal(affordableCount(cursor, 0, 14), 0);
+  assert.equal(affordableCount(cursor, 0, 15), 1);
+  const all = bulkCostOf(cursor, 0, 5);
+  assert.equal(affordableCount(cursor, 0, all), 5);
+  assert.equal(affordableCount(cursor, 0, all - 1), 4);
+  // не больше лимита
+  assert.equal(affordableCount(cursor, 0, 1e12, 100), 100);
+});
+
+test('rollGoldenEffect: уважает веса и границы random', () => {
+  assert.equal(rollGoldenEffect(() => 0).id, 'lump');        // первый по порядку
+  assert.equal(rollGoldenEffect(() => 0.999999).id, 'fingers'); // последний
+  assert.equal(rollGoldenEffect(() => 0.5).id, 'frenzy');
+  // сумма весов 100: 0..40 lump, 40..75 frenzy, 75..100 fingers
+  assert.equal(rollGoldenEffect(() => 0.39).id, 'lump');
+  assert.equal(rollGoldenEffect(() => 0.41).id, 'frenzy');
+  assert.equal(rollGoldenEffect(() => 0.74).id, 'frenzy');
+  assert.equal(rollGoldenEffect(() => 0.76).id, 'fingers');
+});
+
+test('lumpGain: награда заметна и в начале игры', () => {
+  assert.equal(lumpGain(0, 1), 25);          // минимум 25
+  assert.equal(lumpGain(10, 1), 925);        // 900 + 25
+  assert.ok(lumpGain(1000, 5) > 1000 * 60);  // масштабируется с доходом
+});
+
+test('activeBuffs: истёкшие бонусы отбрасываются', () => {
+  const now = 1000;
+  const buffs = [
+    { kind: 'cps', mult: 7, until: now + 500 },
+    { kind: 'cps', mult: 2, until: now - 1 },   // истёк
+    { kind: 'click', mult: 10, until: now + 500 },
+  ];
+  assert.equal(activeBuffs(buffs, now).length, 2);
+  assert.equal(cpsMultOf(buffs, now), 7);
+  assert.equal(clickMultOf(buffs, now), 10);
+  assert.equal(cpsMultOf([], now), 1);        // без бонусов — множитель 1
+  assert.equal(cpsMultOf(buffs, now + 10_000), 1); // всё истекло
+});
+
+test('cpsMultOf: множители разных бонусов перемножаются', () => {
+  const now = Date.now();
+  const buffs = [
+    { kind: 'cps', mult: 7, until: now + 1000 },
+    { kind: 'cps', mult: 2, until: now + 1000 },
+  ];
+  assert.equal(cpsMultOf(buffs, now), 14);
+});
+
+test('loadGame: старые сохранения получают goldenCaught = 0', () => {
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({
+    cookies: 5, total: 5, clicks: 1, counts: {}, upgrades: [], savedAt: Date.now(),
+  }));
+  const { state } = loadGame();
+  assert.equal(state.goldenCaught, 0);
+});
+
+test('loadGame: goldenCaught валидируется', () => {
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({
+    cookies: 0, total: 0, clicks: 0, goldenCaught: -7,
+    counts: {}, upgrades: [], savedAt: Date.now(),
+  }));
+  assert.equal(loadGame().state.goldenCaught, 0);
+
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({
+    cookies: 0, total: 0, clicks: 0, goldenCaught: 3,
+    counts: {}, upgrades: [], savedAt: Date.now(),
+  }));
+  assert.equal(loadGame().state.goldenCaught, 3);
+});
+
+test('saveGame/loadGame: goldenCaught переживает сохранение', () => {
+  store.clear();
+  saveGame({ ...freshGame(), goldenCaught: 12 });
+  assert.equal(loadGame().state.goldenCaught, 12);
 });

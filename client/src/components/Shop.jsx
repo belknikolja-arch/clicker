@@ -1,27 +1,46 @@
-import { BUILDINGS, CLICK_UPGRADES, costOf, fmt } from '../game';
+import { BUILDINGS, CLICK_UPGRADES, affordableCount, bulkCostOf, costOf, fmt } from '../game';
+
+/** Режимы покупки: сколько построек берём за одно нажатие */
+const AMOUNTS = [
+  { id: 1, label: '×1', hint: 'Покупать по одной' },
+  { id: 10, label: '×10', hint: 'Пакетом до 10 штук (сколько влезет)' },
+  { id: 'max', label: 'Макс', hint: 'Купить максимум на текущее печенье' },
+];
 
 /** Карточка постройки: покупается кликом по всей карточке */
-function BuildingCard({ building, owned, cookies, onBuy }) {
-  const price = costOf(building, owned);
-  const canBuy = cookies >= price;
+function BuildingCard({ building, owned, cookies, buyAmount, onBuy }) {
+  const single = costOf(building, owned);
+
+  // для ×10/Макс показываем реальную цену и количество, которое получится купить
+  let count = 1;
+  let price = single;
+  if (buyAmount !== 1) {
+    count = affordableCount(building, owned, cookies);
+    if (buyAmount === 10) count = Math.min(10, count);
+    price = count > 0 ? bulkCostOf(building, owned, count) : costOf(building, owned);
+  }
+
+  const canBuy = cookies >= price && count > 0;
+  const perSec = building.cps * count;
 
   return (
     <button
       className={`card ${canBuy ? 'card--can' : ''}`}
       disabled={!canBuy}
-      onClick={() => onBuy(building.id)}
+      onClick={() => onBuy(building.id, buyAmount)}
       title={building.desc}
     >
       <span className="card__emoji" aria-hidden="true">{building.emoji}</span>
       <span className="card__body">
         <span className="card__name">{building.name}</span>
         <span className="card__desc">
-          +{building.cps % 1 === 0 ? building.cps.toLocaleString('ru-RU') : building.cps} /сек
+          +{(perSec % 1 === 0 ? perSec : perSec.toFixed(1)).toLocaleString('ru-RU')} /сек
+          {count > 1 && <span className="card__bulk"> ×{count}</span>}
         </span>
       </span>
       <span className="card__side">
         <span className="card__cost">{fmt(price)} 🍪</span>
-        <span className="card__owned">{owned > 0 && `× ${owned}`}</span>
+        <span className="card__owned">{owned > 0 && `всего ${owned}`}</span>
       </span>
     </button>
   );
@@ -50,7 +69,9 @@ function UpgradeCard({ upgrade, cookies, onBuy }) {
 }
 
 /** Магазин: улучшения клика + постройки с пассивным доходом */
-export default function Shop({ cookies, counts, upgrades, onBuyBuilding, onBuyUpgrade }) {
+export default function Shop({
+  cookies, counts, upgrades, buyAmount, onChangeBuyAmount, onBuyBuilding, onBuyUpgrade,
+}) {
   // показываем все ещё не купленные улучшения — можно копить на дорогое
   const visibleUpgrades = CLICK_UPGRADES.filter((u) => !upgrades.includes(u.id));
 
@@ -67,20 +88,39 @@ export default function Shop({ cookies, counts, upgrades, onBuyBuilding, onBuyUp
         </>
       )}
 
-      <div className="shop__section">Постройки</div>
+      <div className="shop__section shop__section--row">
+        <span>Постройки</span>
+        <span className="amounts" role="group" aria-label="Сколько покупать">
+          {AMOUNTS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className={`amount ${buyAmount === a.id ? 'amount--on' : ''}`}
+              onClick={() => onChangeBuyAmount(a.id)}
+              title={a.hint}
+              aria-pressed={buyAmount === a.id}
+            >
+              {a.label}
+            </button>
+          ))}
+        </span>
+      </div>
+
       {BUILDINGS.map((b) => (
         <BuildingCard
           key={b.id}
           building={b}
           owned={counts[b.id] ?? 0}
           cookies={cookies}
+          buyAmount={buyAmount}
           onBuy={onBuyBuilding}
         />
       ))}
 
       <p className="shop__hint">
-        Цены растут на 15% с каждой покупкой. Прогресс сохраняется автоматически,
-        а офлайн-доход капает до 8 часов 😉
+        Цены растут на 15% с каждой покупкой. Ловите <strong>золотые печенья</strong> 🍪 —
+        они дают ×7 дохода, ×10 к клику или гору печенья. Прогресс сохраняется сам,
+        офлайн-доход капает до 8 часов 😉
       </p>
     </aside>
   );

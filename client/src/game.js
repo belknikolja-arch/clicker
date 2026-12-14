@@ -1,6 +1,7 @@
 /**
  * Игровая логика «Печенько-кликера»:
- * постройки, улучшения, форматирование чисел, сохранение и офлайн-доход.
+ * постройки, улучшения, золотые печенья, форматирование чисел,
+ * сохранение и офлайн-доход.
  */
 
 export const COST_GROWTH = 1.15;      // рост цены постройки за каждую купленную
@@ -31,11 +32,31 @@ export const CLICK_UPGRADES = [
 export const costOf = (building, owned) =>
   Math.ceil(building.baseCost * COST_GROWTH ** owned);
 
-/** Доход в секунду для набора построек */
+/** Суммарная цена покупки нескольких построек подряд */
+export function bulkCostOf(building, owned, count) {
+  let sum = 0;
+  for (let i = 0; i < count; i++) sum += costOf(building, owned + i);
+  return sum;
+}
+
+/** Сколько построек можно купить на текущее печенье (не больше limit) */
+export function affordableCount(building, owned, cookies, limit = 100) {
+  let left = cookies;
+  let n = 0;
+  while (n < limit) {
+    const price = costOf(building, owned + n);
+    if (price > left) break;
+    left -= price;
+    n++;
+  }
+  return n;
+}
+
+/** Доход в секунду для набора построек (без бонусов) */
 export const cpsOf = (counts) =>
   BUILDINGS.reduce((sum, b) => sum + (counts[b.id] ?? 0) * b.cps, 0);
 
-/** Сила клика для купленных улучшений */
+/** Сила клика для купленных улучшений (без бонусов) */
 export const clickPowerOf = (upgrades) =>
   CLICK_UPGRADES.reduce((mult, u) => (upgrades.includes(u.id) ? mult * u.mult : mult), 1);
 
@@ -43,9 +64,69 @@ export const freshGame = () => ({
   cookies: 0,
   total: 0,
   clicks: 0,
+  goldenCaught: 0,
   counts: {},
   upgrades: [],
 });
+
+/* ---------- Золотые печенья ---------- */
+
+export const GOLDEN_LIFETIME_MS = 13_000;                 // сколько висит на экране
+export const GOLDEN_MIN_DELAY_MS = 60_000;
+export const GOLDEN_MAX_DELAY_MS = 120_000;
+
+/**
+ * Эффекты золотого печенья. `kind` — временный бонус (множитель на время),
+ * без `kind` — мгновенная разовая награда.
+ */
+export const GOLDEN_EFFECTS = [
+  {
+    id: 'lump', emoji: '💰', name: 'Печенечный дождь',
+    desc: 'Мгновенная гора печенья', weight: 40,
+  },
+  {
+    id: 'frenzy', emoji: '🔥', name: 'Печенечный шторм',
+    desc: '×7 дохода на 15 сек', weight: 35,
+    kind: 'cps', mult: 7, durationMs: 15_000,
+  },
+  {
+    id: 'fingers', emoji: '⚡', name: 'Пальцы-молнии',
+    desc: '×10 силы клика на 13 сек', weight: 25,
+    kind: 'click', mult: 10, durationMs: 13_000,
+  },
+];
+
+/** Выбирает эффект по весам; random подменяется в тестах */
+export function rollGoldenEffect(random = Math.random) {
+  const total = GOLDEN_EFFECTS.reduce((s, e) => s + e.weight, 0);
+  let roll = random() * total;
+  for (const effect of GOLDEN_EFFECTS) {
+    roll -= effect.weight;
+    if (roll < 0) return effect;
+  }
+  return GOLDEN_EFFECTS[GOLDEN_EFFECTS.length - 1];
+}
+
+/** Награда «печенечного дождя»: в начале игры тоже ощутима (не меньше 25) */
+export const lumpGain = (cps, clickPower) =>
+  Math.max(25, Math.floor(cps * 90 + clickPower * 25));
+
+/** Активные бонусы (истёкшие отбрасываются) */
+export const activeBuffs = (buffs = [], now = Date.now()) =>
+  buffs.filter((b) => b.until > now);
+
+const multOf = (buffs, kind, now) =>
+  activeBuffs(buffs, now)
+    .filter((b) => b.kind === kind)
+    .reduce((m, b) => m * b.mult, 1);
+
+/** Множитель пассивного дохода от бонусов */
+export const cpsMultOf = (buffs = [], now = Date.now()) => multOf(buffs, 'cps', now);
+
+/** Множитель силы клика от бонусов */
+export const clickMultOf = (buffs = [], now = Date.now()) => multOf(buffs, 'click', now);
+
+/* ---------- Сохранения ---------- */
 
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const nonNegative = (v) => (isFiniteNumber(v) && v >= 0 ? v : 0);
@@ -54,6 +135,7 @@ const nonNegative = (v) => (isFiniteNumber(v) && v >= 0 ? v : 0);
  * Приводит сохранённые данные к корректному виду.
  * localStorage может содержать что угодно (ручная правка, битый JSON,
  * старая схема) — невалидные значения отбрасываются, а не ломают игру.
+ * Новые поля (например goldenCaught) в старых сохранениях просто получают 0.
  */
 function sanitizeState(saved) {
   const state = freshGame();
@@ -62,6 +144,7 @@ function sanitizeState(saved) {
   state.cookies = nonNegative(saved.cookies);
   state.total = Math.max(nonNegative(saved.total), state.cookies);
   state.clicks = Math.floor(nonNegative(saved.clicks));
+  state.goldenCaught = Math.floor(nonNegative(saved.goldenCaught));
 
   const counts = {};
   if (saved.counts && typeof saved.counts === 'object') {

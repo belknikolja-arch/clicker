@@ -103,6 +103,11 @@ button:disabled { cursor: not-allowed; }
   text-shadow: 0 4px 30px rgba(255, 179, 71, 0.35);
 }
 .counter__cps { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+.counter__cps strong { color: var(--text); font-weight: 700; }
+
+/* ряд флагов фиксированной высоты — счётчик не «прыгает» при появлении бонуса */
+.counter__flags { height: 24px; margin: 6px 0 0; }
+.counter__flags-empty { display: inline-block; visibility: hidden; font-size: 11.5px; }
 
 .cookie {
   position: relative;
@@ -277,9 +282,161 @@ button:disabled { cursor: not-allowed; }
 /* ---------- Доступность: уменьшенное движение ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .cookie__ring, .float, .toast { animation: none; }
-  .cookie, .card, .topbar__link, .topbar__reset { transition: none; }
+  .cookie__ring, .float, .toast, .golden-cookie__emoji, .golden-cookie__glow, .buff {
+    animation: none;
+  }
+  .cookie, .card, .topbar__link, .topbar__reset, .amount, .buff__fill { transition: none; }
 }
+
+/* ---------- Золотое печенье ---------- */
+
+.golden-cookie {
+  position: fixed;
+  z-index: 40;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  transition: transform 0.12s ease;
+  animation: goldenPop 0.35s ease-out;
+}
+.golden-cookie:hover { transform: translate(-50%, -50%) scale(1.12); }
+.golden-cookie:active { transform: translate(-50%, -50%) scale(0.95); }
+
+.golden-cookie__emoji {
+  font-size: 52px;
+  line-height: 1;
+  filter: drop-shadow(0 0 14px rgba(255, 214, 102, 0.95))
+          drop-shadow(0 0 34px rgba(255, 179, 71, 0.7));
+  animation: goldenSway 1.6s ease-in-out infinite;
+}
+
+.golden-cookie__glow {
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 214, 102, 0.5) 0%, transparent 62%);
+  pointer-events: none;
+  animation: goldenPulse 1.1s ease-in-out infinite;
+}
+
+.golden-cookie--leaving { animation: goldenVanish 0.6s ease-in forwards; }
+
+@keyframes buffIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes goldenPop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes goldenVanish {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+}
+@keyframes goldenSway {
+  0%, 100% { transform: rotate(-9deg) scale(1); }
+  50% { transform: rotate(9deg) scale(1.06); }
+}
+@keyframes goldenPulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+/* ---------- Полоса бонусов ---------- */
+
+.buffbar {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  z-index: 35;
+  pointer-events: none;
+  max-width: min(94vw, 620px);
+}
+
+.buff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  min-width: 190px;
+  background: linear-gradient(135deg, rgba(255, 179, 71, 0.22), rgba(255, 140, 66, 0.14));
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 10px 34px rgba(255, 140, 66, 0.28);
+  animation: buffIn 0.25s ease-out;
+  backdrop-filter: blur(6px);
+}
+.buff__emoji { font-size: 20px; }
+.buff__text { display: flex; flex-direction: column; gap: 1px; }
+.buff__name { font-size: 13px; font-weight: 600; }
+.buff__mult { font-size: 11.5px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.buff__bar {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.buff__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.1s linear;
+}
+
+/* ---------- Бонус в счётчике ---------- */
+
+.counter__cps--bonus { color: var(--accent); }
+.counter__bonus-tag {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  color: #2a1b06;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
+/* ---------- Выбор количества покупки ---------- */
+
+.shop__section--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.amounts { display: flex; gap: 4px; }
+.amount {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  border-radius: 8px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.amount:hover { color: var(--text); border-color: var(--accent); }
+.amount--on {
+  color: #2a1b06;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.card__bulk { color: var(--accent); font-weight: 700; }
+.stats__gold dd { color: var(--accent); }
 
 /* ---------- Адаптив ---------- */
 
@@ -295,4 +452,8 @@ button:disabled { cursor: not-allowed; }
     overflow-y: visible;
   }
   .stats > div { min-width: 100px; padding: 8px 10px; }
+  .buffbar { top: auto; bottom: 12px; }
+  .buff { min-width: 150px; padding: 7px 11px; }
+  .golden-cookie { width: 62px; height: 62px; }
+  .golden-cookie__emoji { font-size: 44px; }
 }
