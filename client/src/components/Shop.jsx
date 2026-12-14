@@ -1,4 +1,8 @@
-import { BUILDINGS, CLICK_UPGRADES, affordableCount, bulkCostOf, costOf, fmt } from '../game';
+import {
+  BUILDINGS, CLICK_UPGRADES, affordableCount, bulkCostOf, costOf, fmt,
+  tierMultOf, tierOf, toNextTier,
+} from '../game';
+import AscendPanel from './AscendPanel';
 
 /** Режимы покупки: сколько построек берём за одно нажатие */
 const AMOUNTS = [
@@ -22,6 +26,9 @@ function BuildingCard({ building, owned, cookies, buyAmount, onBuy }) {
 
   const canBuy = cookies >= price && count > 0;
   const perSec = building.cps * count;
+  // тиры: 20-я постройка утраивает доход — показываем, сколько осталось
+  const tierMult = tierMultOf(owned);
+  const tierLeft = toNextTier(owned);
 
   return (
     <button
@@ -37,6 +44,12 @@ function BuildingCard({ building, owned, cookies, buyAmount, onBuy }) {
           +{(perSec % 1 === 0 ? perSec : perSec.toFixed(1)).toLocaleString('ru-RU')} /сек
           {count > 1 && <span className="card__bulk"> ×{count}</span>}
         </span>
+        {owned > 0 && (
+          <span className="card__tier">
+            {tierMult > 1 && <span className="card__tier-on">×{tierMult}</span>}
+            {' '}до ×{(tierMult * 3).toLocaleString('ru-RU')} ещё {tierLeft}
+          </span>
+        )}
       </span>
       <span className="card__side">
         <span className="card__cost">{fmt(price)} 🍪</span>
@@ -71,6 +84,7 @@ function UpgradeCard({ upgrade, cookies, onBuy }) {
 /** Магазин: улучшения клика + постройки с пассивным доходом */
 export default function Shop({
   cookies, counts, upgrades, buyAmount, onChangeBuyAmount, onBuyBuilding, onBuyUpgrade,
+  game, onAscend,
 }) {
   // показываем все ещё не купленные улучшения — можно копить на дорогое
   const visibleUpgrades = CLICK_UPGRADES.filter((u) => !upgrades.includes(u.id));
@@ -117,10 +131,17 @@ export default function Shop({
         />
       ))}
 
+      {game && (
+        <>
+          <div className="shop__section">Мета-прогресс</div>
+          <AscendPanel game={game} onAscend={onAscend} />
+        </>
+      )}
+
       <p className="shop__hint">
-        Цены растут на 15% с каждой покупкой. Ловите <strong>золотые печенья</strong> 🍪 —
-        они дают ×7 дохода, ×10 к клику или гору печенья. Прогресс сохраняется сам,
-        офлайн-доход капает до 8 часов 😉
+        Каждые <strong>20 одинаковых построек</strong> утраивают их доход, а цены растут на 14%
+        с каждой покупкой. Ловите <strong>золотые печенья</strong> 🍪 — они дают ×7 дохода,
+        ×10 к клику или гору печенья. Прогресс сохраняется сам, офлайн-доход капает до 8 часов 😉
       </p>
     </aside>
   );

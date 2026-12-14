@@ -7,6 +7,9 @@ import {
   GOLDEN_MAX_DELAY_MS,
   GOLDEN_MIN_DELAY_MS,
   SAVE_KEY,
+  ACHIEVEMENTS,
+  ascend,
+  ascensionsAvailable,
   activeBuffs,
   affordableCount,
   bulkCostOf,
@@ -18,6 +21,8 @@ import {
   freshGame,
   loadGame,
   lumpGain,
+  newAchievements,
+  prestigeBonusOf,
   rollGoldenEffect,
   saveGame,
 } from './game';
@@ -25,12 +30,16 @@ import Cookie from './components/Cookie';
 import Shop from './components/Shop';
 import GoldenCookie from './components/GoldenCookie';
 import BuffBar from './components/BuffBar';
+import AscendPanel from './components/AscendPanel';
+import AchievementsModal from './components/AchievementsModal';
 
 const TICK_MS = 100;        // игровой цикл — 10 раз в секунду
 const AUTOSAVE_MS = 5_000;  // автосохранение
 
 /** Размер скидки «×10» — сколько максимум покупается одним нажатием */
 const BULK_MAX = 100;
+/** Сколько висит уведомление о достижении */
+const ACH_TOAST_MS = 4_000;
 
 export default function App() {
   // ленивая загрузка: loadGame читает localStorage один раз, а не на каждый рендер
@@ -49,8 +58,12 @@ export default function App() {
   const scheduleNextGolden = useRef(() => {});
 
   const [buyAmount, setBuyAmount] = useState(1);
+  const [showAchievements, setShowAchievements] = useState(false);
+  /* Очередь всплывающих уведомлений о достижениях */
+  const [achToasts, setAchToasts] = useState([]);
 
-  const baseCps = useMemo(() => cpsOf(game.counts), [game.counts]);
+  const prestigeMult = prestigeBonusOf(game.prestige);
+  const baseCps = useMemo(() => cpsOf(game.counts) * prestigeMult, [game.counts, prestigeMult]);
   const baseClickPower = useMemo(() => clickPowerOf(game.upgrades), [game.upgrades]);
   const buildingCount = useMemo(
     () => Object.values(game.counts).reduce((s, n) => s + n, 0),
@@ -73,6 +86,38 @@ export default function App() {
     }, TICK_MS);
     return () => clearInterval(timer);
   }, []);
+
+  /* Достижения: проверяем после каждого изменения состояния */
+  useEffect(() => {
+    const earned = newAchievements(game, game.achievements ?? []);
+    if (earned.length === 0) return;
+
+    setGame((g) => ({
+      ...g,
+      achievements: [...new Set([...(g.achievements ?? []), ...earned.map((a) => a.id)])],
+    }));
+    // дедупликация по id: в StrictMode эффект выполняется дважды
+    setAchToasts((list) => {
+      const shown = new Set(list.map((t) => t.id));
+      const add = earned
+        .filter((a) => !shown.has(a.id))
+        .map((a) => ({ ...a, expiresAt: Date.now() + ACH_TOAST_MS }));
+      return add.length ? [...list, ...add] : list;
+    });
+  }, [game]);
+
+  /* Тосты живут ограниченное время и убираются сами */
+  useEffect(() => {
+    if (achToasts.length === 0) return undefined;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setAchToasts((list) => {
+        const alive = list.filter((t) => t.expiresAt > now);
+        return alive.length === list.length ? list : alive;
+      });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [achToasts.length]);
 
   /* Убираем истёкшие бонусы, чтобы интерфейс не показывал просроченное */
   useEffect(() => {
@@ -242,12 +287,28 @@ export default function App() {
     });
   }, []);
 
+  /* Вознесение: сброс забега ради постоянного бонуса */
+  const handleAscend = useCallback(() => {
+    const g = gameRef.current;
+    if (ascensionsAvailable(g) < 1) return;
+    const ok = window.confirm(
+      `Вознестись? Печенье, постройки и улучшения сбросятся, `
+      + `зато доход вырастет до ×${prestigeBonusOf((g.prestige ?? 0) + 1).toFixed(2).replace('.', ',')} навсегда.`,
+    );
+    if (!ok) return;
+    const next = ascend(g);
+    setGame(next);
+    setBuffs([]);
+    saveGame(next);
+  }, []);
+
   /* Сброс прогресса */
   const handleReset = useCallback(() => {
     if (window.confirm('Сбросить весь прогресс? Это необратимо!')) {
       const fresh = freshGame();
       setGame(fresh);
       setBuffs([]);
+      setAchToasts([]);
       saveGame(fresh);
     }
   }, []);
@@ -267,6 +328,13 @@ export default function App() {
             </svg>
             GitHub
           </a>
+          <button
+            className="topbar__ach"
+            onClick={() => setShowAchievements(true)}
+            title="Достижения"
+          >
+            🏆 {(game.achievements ?? []).length}/{ACHIEVEMENTS.length}
+          </button>
           <button className="topbar__reset" onClick={handleReset} title="Начать заново">
             🔄 Сброс
           </button>
@@ -293,10 +361,33 @@ export default function App() {
           onChangeBuyAmount={setBuyAmount}
           onBuyBuilding={handleBuyBuilding}
           onBuyUpgrade={handleBuyUpgrade}
+          game={game}
+          onAscend={handleAscend}
         />
       </main>
 
       <BuffBar buffs={buffs} />
+
+      {achToasts.length > 0 && (
+        <div className="ach-toasts" role="status" aria-live="polite">
+          {achToasts.map((a) => (
+            <div key={a.id} className="ach-toast">
+              <span className="ach-toast__emoji" aria-hidden="true">{a.emoji}</span>
+              <span className="ach-toast__body">
+                <strong>Достижение!</strong>
+                <span>{a.name}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showAchievements && (
+        <AchievementsModal
+          unlocked={game.achievements ?? []}
+          onClose={() => setShowAchievements(false)}
+        />
+      )}
 
       {golden && (
         <GoldenCookie
