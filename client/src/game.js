@@ -4,7 +4,7 @@
  * сохранение и офлайн-доход.
  */
 
-export const COST_GROWTH = 1.15;      // рост цены постройки за каждую купленную
+export const COST_GROWTH = 1.14;      // рост цены постройки за каждую купленную
 export const OFFLINE_CAP_H = 8;       // максимум офлайн-дохода — 8 часов
 export const SAVE_KEY = 'clicker-save-v1';
 
@@ -14,9 +14,9 @@ export const BUILDINGS = [
   { id: 'grandma', emoji: '👵', name: 'Бабушка', desc: 'Печёт с любовью',           baseCost: 100,      cps: 1 },
   { id: 'farm',    emoji: '🌾', name: 'Ферма',   desc: 'Поля печеневого злака',     baseCost: 1_100,    cps: 8 },
   { id: 'mine',    emoji: '⛏️', name: 'Шахта',   desc: 'Добывает печеневую руду',   baseCost: 12_000,   cps: 47 },
-  { id: 'factory', emoji: '🏭', name: 'Завод',   desc: 'Конвейер свежего печенья',  baseCost: 130_000,  cps: 260 },
-  { id: 'bank',    emoji: '🏦', name: 'Банк',    desc: 'Вклады под честное слово',  baseCost: 1_400_000, cps: 1_400 },
-  { id: 'portal',  emoji: '🌀', name: 'Портал',  desc: 'Печенье из других миров',   baseCost: 20_000_000, cps: 7_800 },
+  { id: 'factory', emoji: '🏭', name: 'Завод',   desc: 'Конвейер свежего печенья',  baseCost: 80_000,   cps: 260 },
+  { id: 'bank',    emoji: '🏦', name: 'Банк',    desc: 'Вклады под честное слово',  baseCost: 500_000,  cps: 1_400 },
+  { id: 'portal',  emoji: '🌀', name: 'Портал',  desc: 'Печенье из других миров',   baseCost: 3_000_000, cps: 7_800 },
 ];
 
 /** Улучшения — множители к силе клика */
@@ -27,6 +27,118 @@ export const CLICK_UPGRADES = [
   { id: 'tractor', emoji: '🚜', name: 'Трактор',            desc: 'Сила клика ×2', cost: 1_000_000,  mult: 2 },
   { id: 'laser',   emoji: '🔫', name: 'Космический лазер',  desc: 'Сила клика ×3', cost: 50_000_000, mult: 3 },
 ];
+
+/* ---------- Достижения ---------- */
+
+export const ACHIEVEMENTS = [
+  { id: 'first_click',  emoji: '👆', name: 'Первый клик',        desc: 'Испечь первое печенье',
+    test: (g) => g.clicks >= 1 },
+  { id: 'clicks_100',   emoji: '💯', name: 'Сотня',              desc: '100 кликов',
+    test: (g) => g.clicks >= 100 },
+  { id: 'clicks_1000',  emoji: '🖱️', name: 'Мозолистый палец',   desc: '1 000 кликов',
+    test: (g) => g.clicks >= 1000 },
+  { id: 'clicks_10000', emoji: '🦾', name: 'Стальная рука',      desc: '10 000 кликов',
+    test: (g) => g.clicks >= 10_000 },
+  { id: 'cookies_1k',   emoji: '🥠', name: 'Пекарь-новичок',     desc: 'Испечь 1 000 печенья всего',
+    test: (g) => g.total >= 1_000 },
+  { id: 'cookies_1m',   emoji: '🍪', name: 'Миллионер',          desc: 'Испечь 1 000 000 печенья всего',
+    test: (g) => g.total >= 1_000_000 },
+  { id: 'cookies_1b',   emoji: '🏭', name: 'Печенечная империя', desc: 'Испечь 1 млрд печенья всего',
+    test: (g) => g.total >= 1e9 },
+  { id: 'first_bld',    emoji: '🛠️', name: 'Стройка века',       desc: 'Купить первую постройку',
+    test: (g) => buildingCountOf(g.counts) >= 1 },
+  { id: 'bld_10',       emoji: '🏘️', name: 'Небольшой город',    desc: '10 построек',
+    test: (g) => buildingCountOf(g.counts) >= 10 },
+  { id: 'bld_50',       emoji: '🏙️', name: 'Мегаполис',          desc: '50 построек',
+    test: (g) => buildingCountOf(g.counts) >= 50 },
+  { id: 'all_buildings', emoji: '🌐', name: 'Полный набор',       desc: 'Все 7 построек открыты',
+    test: (g) => BUILDINGS.every((b) => (g.counts[b.id] ?? 0) > 0) },
+  { id: 'first_upgrade', emoji: '⬆️', name: 'Прокачка',          desc: 'Купить улучшение клика',
+    test: (g) => g.upgrades.length >= 1 },
+  { id: 'all_upgrades',  emoji: '🔫', name: 'Всё в клик',        desc: 'Все улучшения клика куплены',
+    test: (g) => g.upgrades.length >= CLICK_UPGRADES.length },
+  { id: 'golden_1',     emoji: '✨', name: 'Золотоискатель',      desc: 'Поймать золотое печенье',
+    test: (g) => g.goldenCaught >= 1 },
+  { id: 'golden_10',    emoji: '🌟', name: 'Ловец',              desc: 'Поймать 10 золотых',
+    test: (g) => g.goldenCaught >= 10 },
+  { id: 'golden_50',    emoji: '💫', name: 'Охотник за золотом',  desc: 'Поймать 50 золотых',
+    test: (g) => g.goldenCaught >= 50 },
+  { id: 'cps_1k',       emoji: '📈', name: 'Конвейер',           desc: '1 000 печенья в секунду',
+    test: (g) => cpsOf(g.counts) * prestigeBonusOf(g.prestige) >= 1_000 },
+  { id: 'cps_1m',       emoji: '🚀', name: 'Печенечная лихорадка', desc: '1 000 000 печенья в секунду',
+    test: (g) => cpsOf(g.counts) * prestigeBonusOf(g.prestige) >= 1_000_000 },
+  { id: 'ascend_1',     emoji: '🌈', name: 'Перерождение',        desc: 'Первое вознесение',
+    test: (g) => g.prestige >= 1 },
+  { id: 'ascend_5',     emoji: '👑', name: 'Владыка печенья',     desc: 'Пять вознесений',
+    test: (g) => g.prestige >= 5 },
+];
+
+/** Сколько всего построек куплено */
+export const buildingCountOf = (counts = {}) =>
+  Object.values(counts).reduce((s, n) => s + (Number.isFinite(n) ? n : 0), 0);
+
+/** Какие достижения заслужены к текущему состоянию */
+export const earnedAchievements = (game) =>
+  newAchievements(game, []).map((a) => a.id);
+
+/**
+ * Новые достижения относительно уже полученных.
+ * Возвращает массив объектов достижений (для тоста).
+ */
+export const newAchievements = (game, unlocked = []) => {
+  const have = new Set(unlocked);
+  return ACHIEVEMENTS.filter((a) => {
+    if (have.has(a.id)) return false;
+    try {
+      return Boolean(a.test(game));
+    } catch {
+      return false;
+    }
+  });
+};
+
+/* ---------- Престиж ---------- */
+
+/** Печенья за первый забег до вознесения (полтора–два часа игры) */
+export const ASCEND_BASE = 3e7;
+/** Каждый следующий уровень требует в 4 раза больше */
+export const ASCEND_STEP = 4;
+/** Бонус к доходу за каждое вознесение (+25%) */
+export const PRESTIGE_BONUS_PER_LEVEL = 0.25;
+
+/** Порог печенья для следующего вознесения */
+export const ascendThreshold = (prestige) =>
+  ASCEND_BASE * ASCEND_STEP ** (prestige ?? 0);
+
+/** Текущий бонус: +25% за каждое вознесение */
+export const prestigeBonusOf = (prestige = 0) => 1 + prestige * PRESTIGE_BONUS_PER_LEVEL;
+
+/**
+ * Доступно ли вознесение. Каждое вознесение обнуляет «всего испечено»,
+ * поэтому набрать сразу несколько уровней нельзя — только по одному за забег.
+ */
+export const ascensionsAvailable = (game) =>
+  (game.total ?? 0) >= ascendThreshold(game.prestige ?? 0) ? 1 : 0;
+
+/** Прогресс до следующего вознесения, 0..1 */
+export const ascendProgress = (game) => {
+  const need = ascendThreshold(game.prestige ?? 0);
+  return Math.min(1, Math.max(0, (game.total ?? 0) / need));
+};
+
+/**
+ * Вознесение: сбрасывает печенье, постройки и улучшения клика,
+ * но сохраняет уровень престижа, постоянный бонус и достижения.
+ */
+export function ascend(game) {
+  if (ascensionsAvailable(game) < 1) return game;
+  const fresh = freshGame();
+  return {
+    ...fresh,
+    prestige: (game.prestige ?? 0) + 1,
+    achievements: game.achievements ?? [],
+  };
+}
 
 /** Цена следующей постройки этого типа */
 export const costOf = (building, owned) =>
@@ -52,9 +164,29 @@ export function affordableCount(building, owned, cookies, limit = 100) {
   return n;
 }
 
+/* ---------- Тиры построек ---------- */
+
+/**
+ * Каждые 20 одинаковых построек утраивают их доход (×3, ×9, ×27…).
+ * Цены растут экспоненциально, поэтому без тиров доход упирался бы в плато.
+ */
+export const TIER_SIZE = 20;
+
+export const tierOf = (owned) => Math.floor((owned ?? 0) / TIER_SIZE);
+export const tierMultOf = (owned) => 3 ** tierOf(owned);
+
+/** Сколько штук осталось до следующего удвоения */
+export const toNextTier = (owned) => TIER_SIZE - ((owned ?? 0) % TIER_SIZE);
+
 /** Доход в секунду для набора построек (без бонусов) */
 export const cpsOf = (counts) =>
-  BUILDINGS.reduce((sum, b) => sum + (counts[b.id] ?? 0) * b.cps, 0);
+  BUILDINGS.reduce(
+    (sum, b) => {
+      const owned = counts[b.id] ?? 0;
+      return sum + owned * b.cps * tierMultOf(owned);
+    },
+    0,
+  );
 
 /** Сила клика для купленных улучшений (без бонусов) */
 export const clickPowerOf = (upgrades) =>
@@ -65,8 +197,10 @@ export const freshGame = () => ({
   total: 0,
   clicks: 0,
   goldenCaught: 0,
+  prestige: 0,
   counts: {},
   upgrades: [],
+  achievements: [],
 });
 
 /* ---------- Золотые печенья ---------- */
@@ -145,6 +279,7 @@ function sanitizeState(saved) {
   state.total = Math.max(nonNegative(saved.total), state.cookies);
   state.clicks = Math.floor(nonNegative(saved.clicks));
   state.goldenCaught = Math.floor(nonNegative(saved.goldenCaught));
+  state.prestige = Math.floor(nonNegative(saved.prestige));
 
   const counts = {};
   if (saved.counts && typeof saved.counts === 'object') {
@@ -158,6 +293,12 @@ function sanitizeState(saved) {
   const known = new Set(CLICK_UPGRADES.map((u) => u.id));
   state.upgrades = Array.isArray(saved.upgrades)
     ? [...new Set(saved.upgrades.filter((id) => known.has(id)))]
+    : [];
+
+  // достижения: только известные id, без дублей
+  const knownAch = new Set(ACHIEVEMENTS.map((a) => a.id));
+  state.achievements = Array.isArray(saved.achievements)
+    ? [...new Set(saved.achievements.filter((id) => knownAch.has(id)))]
     : [];
 
   return state;

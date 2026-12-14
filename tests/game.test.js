@@ -16,9 +16,17 @@ globalThis.localStorage = {
 
 import {
   BUILDINGS,
+  CLICK_UPGRADES,
   SAVE_KEY,
+  ascend,
+  ascendProgress,
+  ascendThreshold,
+  ascensionsAvailable,
   costOf,
   cpsOf,
+  tierMultOf,
+  tierOf,
+  toNextTier,
   clickPowerOf,
   activeBuffs,
   affordableCount,
@@ -28,6 +36,8 @@ import {
   fmt,
   freshGame,
   lumpGain,
+  newAchievements,
+  prestigeBonusOf,
   rollGoldenEffect,
   loadGame,
   saveGame,
@@ -55,10 +65,31 @@ test('fmt: единицы растут дальше Qa', () => {
   assert.equal(fmt(1e21), '1,00 Sx');
 });
 
-test('costOf: цена растёт на 15% за каждую покупку', () => {
+test('costOf: цена растёт на 14% за каждую покупку', () => {
   assert.equal(costOf(cursor, 0), 15);
-  assert.equal(costOf(cursor, 1), Math.ceil(15 * 1.15));
+  assert.equal(costOf(cursor, 1), Math.ceil(15 * 1.14));
   assert.ok(costOf(cursor, 10) > costOf(cursor, 1));
+});
+
+test('тиры: каждые 20 штук утраивают доход', () => {
+  assert.equal(tierOf(0), 0);
+  assert.equal(tierOf(19), 0);
+  assert.equal(tierOf(20), 1);
+  assert.equal(tierOf(40), 2);
+  assert.equal(tierMultOf(0), 1);
+  assert.equal(tierMultOf(19), 1);
+  assert.equal(tierMultOf(20), 3);
+  assert.equal(tierMultOf(40), 9);
+  assert.equal(tierMultOf(60), 27);
+
+  // 20 бабушек: 20 * 1/сек * ×3 = 60/сек
+  assert.equal(cpsOf({ grandma: 20 }), 60);
+  assert.equal(cpsOf({ grandma: 19 }), 19);
+  // тир считается по каждой постройке отдельно
+  assert.equal(cpsOf({ cursor: 20, grandma: 20 }), 20 * 0.1 * 3 + 60);
+  assert.equal(toNextTier(0), 20);
+  assert.equal(toNextTier(19), 1);
+  assert.equal(toNextTier(20), 20);
 });
 
 test('cpsOf и clickPowerOf', () => {
@@ -232,4 +263,93 @@ test('saveGame/loadGame: goldenCaught переживает сохранение'
   store.clear();
   saveGame({ ...freshGame(), goldenCaught: 12 });
   assert.equal(loadGame().state.goldenCaught, 12);
+});
+
+/* ---------- 1.3.0: достижения и престиж ---------- */
+
+test('dedication: достижения не дублируются и уважают unlocked', () => {
+  const g = freshGame();
+  assert.equal(newAchievements(g, []).length, 0);
+  const after = newAchievements({ ...g, clicks: 100 }, []);
+  assert.deepEqual(after.map((a) => a.id), ['first_click', 'clicks_100']);
+  assert.deepEqual(newAchievements({ ...g, clicks: 100 }, ['first_click', 'clicks_100']), []);
+});
+
+test('достижения: постройки, улучшения, золотые', () => {
+  const g = freshGame();
+  assert.ok(newAchievements({ ...g, counts: { cursor: 1 } }, []).some((a) => a.id === 'first_bld'));
+  assert.ok(newAchievements({ ...g, upgrades: ['finger'] }, []).some((a) => a.id === 'first_upgrade'));
+  assert.ok(newAchievements({ ...g, goldenCaught: 10 }, []).some((a) => a.id === 'golden_10'));
+  const all = Object.fromEntries(BUILDINGS.map((b) => [b.id, 1]));
+  assert.ok(newAchievements({ ...g, counts: all }, []).some((a) => a.id === 'all_buildings'));
+  const allUp = CLICK_UPGRADES.map((u) => u.id);
+  assert.ok(newAchievements({ ...g, upgrades: allUp }, []).some((a) => a.id === 'all_upgrades'));
+});
+
+test('достижение «Конвейер» учитывает бонус престижа', () => {
+  const g = { ...freshGame(), counts: { portal: 1 } }; // 7800/сек
+  assert.ok(newAchievements(g, []).some((a) => a.id === 'cps_1k'));
+  assert.ok(!newAchievements(g, []).some((a) => a.id === 'cps_1m'));
+});
+
+test('achievements переживают сохранение и валидируются', () => {
+  store.clear();
+  saveGame({ ...freshGame(), achievements: ['first_click', 'bogus', 'first_click'] });
+  assert.deepEqual(loadGame().state.achievements, ['first_click']);
+
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({ achievements: 'evil', cookies: 0, total: 0, clicks: 0 }));
+  assert.deepEqual(loadGame().state.achievements, []);
+});
+
+test('престиж: порог и доступность вознесения', () => {
+  const g = freshGame();
+  assert.equal(ascendThreshold(0), 3e7);
+  assert.equal(ascendThreshold(1), 1.2e8);   // каждый уровень в 4 раза дороже
+  assert.equal(ascendThreshold(2), 4.8e8);
+  assert.equal(ascensionsAvailable({ ...g, total: 29e6 }), 0);
+  assert.equal(ascensionsAvailable({ ...g, total: 3e7 }), 1);
+  assert.equal(ascensionsAvailable({ ...g, total: 3e7, prestige: 1 }), 0); // уже вознёсся
+});
+
+test('престиж: бонус растёт на 25% за уровень', () => {
+  assert.equal(prestigeBonusOf(0), 1);
+  assert.equal(prestigeBonusOf(1), 1.25);
+  assert.equal(prestigeBonusOf(4), 2);
+});
+
+test('ascend сбрасывает прогресс, но сохраняет достижения и уровень', () => {
+  const before = {
+    ...freshGame(), cookies: 5e7, total: 1.2e8, clicks: 900,
+    counts: { grandma: 20 }, upgrades: ['finger'], goldenCaught: 4,
+    achievements: ['first_click', 'clicks_100'],
+  };
+  const after = ascend(before);
+  assert.equal(after.prestige, 1);
+  assert.equal(after.total, 0);          // порог считается от «всего испечено» — сброс
+  assert.equal(after.clicks, 0);
+  assert.deepEqual(after.counts, {});
+  assert.deepEqual(after.upgrades, []);
+  assert.deepEqual(after.achievements, ['first_click', 'clicks_100']);
+  assert.equal(prestigeBonusOf(after.prestige), 1.25);
+});
+
+test('ascend без достаточного прогресса ничего не меняет', () => {
+  const g = { ...freshGame(), total: 100, clicks: 5 };
+  assert.equal(ascend(g), g);
+});
+
+test('престиж валидируется в сохранении', () => {
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({ prestige: -3, cookies: 0, total: 0, clicks: 0 }));
+  assert.equal(loadGame().state.prestige, 0);
+  store.clear();
+  store.set(SAVE_KEY, JSON.stringify({ prestige: 2.9, cookies: 0, total: 0, clicks: 0 }));
+  assert.equal(loadGame().state.prestige, 2);
+});
+
+test('ascendProgress: 0..1', () => {
+  assert.equal(ascendProgress(freshGame()), 0);
+  assert.equal(ascendProgress({ ...freshGame(), total: 1.5e7 }), 0.5);
+  assert.equal(ascendProgress({ ...freshGame(), total: 5e9 }), 1); // не больше 1
 });
